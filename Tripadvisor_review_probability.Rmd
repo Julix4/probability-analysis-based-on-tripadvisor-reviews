@@ -1,0 +1,235 @@
+---
+title: "Probability Analysis based on Tripadvisor Reviews"
+author: "Julieth Vasco"
+output:
+  html_document:
+    df_print: paged
+fontsize: 12pt
+linkcolor: blue
+geometry: a4paper
+---
+The data in the LasVegas.csv file, obtained from the UCI respository (https://archive-beta.ics.uci.edu/ml/datasets) contains information about TripAdvisor reviews written by guests of 21 Las Vegas hotels. 
+
+The goal of this project is to apply probability theory in R to understand traveler patterns, seasonal distributions, and age demographics from TripAdvisor hotel reviews
+
+Let's import the data in R and have a look to the variables.
+
+
+```{r,eval=TRUE,echo=TRUE}
+#Load data
+df_reviews <- read.csv('LasVegas.csv', header = TRUE, sep = ';') 
+```
+
+### Dataset exploration
+
+```{r,eval=TRUE,echo=TRUE}
+#First data review
+summary(df_reviews)
+str(df_reviews)
+
+```
+
+### User Segment Probabilities
+
+a)  The variable _Traveler.type_ classifies the traveller type as _Business, Couples, Families, Friends, Solo_ ( depending on whether they stayed at the hotel for business, couple, family, friends or alone.) The variable _Period.of.stay_ indicates the quarter in which the trip took place.
+
+To better understand seasonal traveler patterns, I created a contingency table between the following variables _Traveler.type_ and _Period.of.stay_:
+
+```{r,eval=TRUE,echo=TRUE}
+# Contingency table creation
+contingency_table <- table(df_reviews$Traveler.type,df_reviews$Period.of.stay)
+
+# Show table
+contingency_table
+
+```
+
+```{r, echo=FALSE}
+# library
+library(ggplot2)
+library(dplyr)
+
+# Create a dataset
+df_plot <- as.data.frame(contingency_table)
+colnames(df_plot) <- c("Traveler.type", "Period.of.stay", "Count")
+ 
+# Small multiple
+ggplot(df_plot, aes(fill=Period.of.stay, y=Count, x=Traveler.type)) + 
+    geom_bar(stat="identity", position="dodge") +
+    scale_fill_viridis_d(option = "plasma", name = "Traveler Type") +
+  labs(
+    title = "Traveler Type per Season",
+    x = "Season",
+    y = "Number of Reviews"
+  ) +
+  theme_minimal()
+```
+
+We can see couples are the largest segment in all seasons, especially Sep–Nov, while solo travelers are consistently the smallest.
+
+
+b)  If we choose an individual from the database at random, what is the probability that they correspond to a customer who has stayed alone between June and August?
+
+```{r,eval=TRUE,echo=TRUE}
+# Probability calculation
+probability <- contingency_table["Solo", "Jun-Aug"] / sum(contingency_table)
+
+# Show results
+cat('The probability that an individual has stayed hosted Solo between June and August is:', sprintf("%0.0f", probability*100),'%')
+
+
+```
+
+c)  What is the probability that a business traveler stayed between December and February?
+
+```{r,eval=TRUE,echo=TRUE}
+# Probability calculation
+probability2 <- contingency_table["Business", "Dec-Feb"] / sum(contingency_table)
+
+# Show results
+cat('The probability that an individual stayed in Business between December and February is:', sprintf("%0.0f", probability2*100),'%')
+
+```
+
+d) What is the probability that a client who has stayed between March and May travels as a couple?
+
+```{r,eval=TRUE,echo=TRUE}
+# Probability calculation
+probability3 <- contingency_table["Couples", "Mar-May"] / sum(contingency_table)
+
+# Show results
+cat('The probability that a couple stayed at Couples between March and May is:', 
+    sprintf("%0.0f", probability3*100),'%')
+```
+
+### Modeling Probabilities with the Binomial Distribution
+
+a) If we randomly select client from the database. What's the probability that travel between September and November?
+
+```{r,eval=TRUE,echo=TRUE}
+# Count clients that travel between September and November
+clients_count <- sum(df_reviews$Period.of.stay %in% c("Sep-Nov"))
+clients_count
+# Count total clients
+total_clients <- nrow(df_reviews)
+
+# Calculate probability
+probability4 <- clients_count / total_clients
+
+# Show results
+cat("The probability that a customer has traveled between September and November is:", (probability4*100),'%')
+
+```
+
+b)  We randomly select 5 customers from the database, with replacements. We consider the variable that indicates the number of customers, among the 5, who travel between September and November.
+
+    i.)  What distribution does this variable follow? What parameters?
+
+```{r,eval=TRUE,echo=TRUE}
+#Randomly select 5 clients from the database, with replacement.
+set.seed(123)
+random_clients <- sample(total_clients, 5, replace = TRUE, prob = NULL)
+random_clients
+    
+```
+  
+This variable follows a binomial distribution, considering that the number of trials (n) is equal to 5 and that the probability (p) calculated above is 0.25. This is because each randomly chosen customer can be seen as an independent trial, where the successful outcome is that the customer travels between September and November (with a probability of p), and the unsuccessful outcome is that they do not travel during that period (with a probability of 1-p). Therefore, the number of customers who travel between September and November in the sample of 5 customers follows a binomial distribution with the parameters mentioned.
+  
+    ii.) What is the probability that none of the selected clients will travel between September and November?
+    
+```{r,eval=TRUE,echo=TRUE}
+#Solution
+prob_0 <- dbinom(0, size = 5, prob = 0.25)
+    
+# Show results
+cat("The probability that none of the clients travel between September and November is:",
+    sprintf("%0.0f", prob_0*100),'%')
+    
+```
+  
+    iii.)  What is the probability that exactly 3 of the 5 will travel between September and November?
+
+```{r,eval=TRUE,echo=TRUE}
+# Solution
+prob_3 <- dbinom(3, size = 5, prob = probability4,log = FALSE)
+# Show results
+cat("The probability that exactly 3 of the 5 travel between September and November is:",
+    sprintf("%0.0f", prob_3*100),'%')
+```
+
+### Age Distribution Analysis Using the Normal Distribution
+
+Let's now assume we know that the age of guests at one of these hotels is distributed according to a normal distribution with mean 52 and standard deviation 11.
+
+```{r, echo=FALSE}
+# Parameters
+mean_age <- 52
+sd_age <- 11
+
+# Generate data for the x-axis
+x <- seq(mean_age - 4*sd_age, mean_age + 4*sd_age, length = 200)
+
+# Calculate the normal distribution density values
+y <- dnorm(x, mean = mean_age, sd = sd_age)
+
+# Plot the normal distribution curve
+plot(x, y, type = "l", lwd = 2, col = "blue",
+     main = "Normal Distribution of Guests' Ages",
+     xlab = "Age of Guests",
+     ylab = "Density")
+
+# Add vertical line for the mean
+abline(v = mean_age, col = "red", lwd = 2, lty = 2)
+
+# Add vertical lines for ±1 SD
+abline(v = mean_age + sd_age, col = "darkgreen", lty = 3)
+abline(v = mean_age - sd_age, col = "darkgreen", lty = 3)
+
+# Add legend
+legend("topright", legend = c("Mean", "+/- 1 SD"),
+       col = c("red", "darkgreen"), lty = c(2, 3), lwd = 2)
+```
+
+Let's choose a guest at random:
+
+a) What is the probability that a customer is over 40 years old?
+
+```{r,eval=TRUE,echo=TRUE}
+mean <- 52
+deviation <- 11
+min_limit <- 40
+prob_age <- pnorm(min_limit , mean, deviation, lower.tail = FALSE)
+cat("The probability that a customer is over 40 years old is:", sprintf("%0.0f", prob_age*100),'%')
+
+```
+
+b) What is the probability that a customer is under 63 years old?
+
+```{r,eval=TRUE,echo=TRUE}
+
+max_limit <- 63
+prob_age2 <- pnorm(max_limit , mean, deviation)
+cat("The probability that a customer is under 63 years old?", sprintf("%0.0f", prob_age2*100),'%')
+
+```
+
+c) Find an age such that 25% of the guests at this hotel are younger than that age and 75% of the guests are older.
+
+```{r,eval=TRUE,echo=TRUE}
+# Solution space. In this case, I'm using the inverse normal distribution.
+
+# Younger than the 25%:
+younger_25 <- qnorm(0.25, mean, deviation)
+
+# Older than the 75%:
+older_75 <- qnorm(0.75, mean, deviation)
+
+# Expected age
+x <- expected_age <- (younger_25 + older_75) / 2
+
+print(paste("Younger than the 25%:", round(younger_25)))
+print(paste("Older than the 75%:", round(older_75)))
+print(paste("Expected age is:", x))
+```
+
+This project demonstrates how probability theory can be applied to customer review data, providing insights into seasonal traveler behavior and customer demographics.
